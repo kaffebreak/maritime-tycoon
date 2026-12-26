@@ -23,9 +23,17 @@ jobs:
         with:
           node-version: 20
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            idle/package-lock.json
       - run: npm ci
       # Pages serves the site from /<repo-name>/, so asset URLs need that prefix.
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
+      # The idle shipping game lives in idle/ and is served at /<repo-name>/idle/.
+      - run: npm ci
+        working-directory: idle
+      - run: npm run build -- --outDir ../dist/idle --emptyOutDir
+        working-directory: idle
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
