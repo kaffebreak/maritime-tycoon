@@ -25,7 +25,9 @@ export interface GameState {
   boostUntil: number; // ad boost (game seconds)
   eventBoostUntil: number;
   eventBoostMult: number;
-  taps: number;
+  taps: number; // containers loaded by hand
+  loadCount: number; // containers on the ship at the berth
+  departures: number; // ships sent off from the berth
   lastSaved: number; // wall clock ms
 }
 
@@ -60,6 +62,8 @@ export function newGame(knowhow = 0, allTimeEarned = 0): GameState {
     eventBoostUntil: 0,
     eventBoostMult: 1,
     taps: 0,
+    loadCount: 0,
+    departures: 0,
     lastSaved: Date.now(),
   };
 }
@@ -226,12 +230,25 @@ export function tick(s: GameState, dt: number): GameState {
   return n;
 }
 
-export function tap(s: GameState): { state: GameState; gained: number } {
+// Each tap loads one container onto the ship at the berth and earns a handling fee.
+// When the ship is full it sails and pays its freight.
+export const BERTH_CAPACITY = 12;
+export const DEPARTURE_BONUS = 10; // freight = this many handling fees
+
+export function tap(s: GameState): { state: GameState; gained: number; freight: number } {
   const n = { ...s };
   const gained = tapValue(n);
   earn(n, gained);
   n.taps += 1;
-  return { state: n, gained };
+  n.loadCount += 1;
+  let freight = 0;
+  if (n.loadCount >= BERTH_CAPACITY) {
+    freight = gained * DEPARTURE_BONUS * rateIndex(n);
+    earn(n, freight);
+    n.loadCount = 0;
+    n.departures += 1;
+  }
+  return { state: n, gained, freight };
 }
 
 export function buyShip(s: GameState, i: number, count = 1): GameState {
