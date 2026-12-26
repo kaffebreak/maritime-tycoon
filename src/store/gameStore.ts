@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { GameState, CargoContract, CargoType, ShipInstance, Voyage, VoyageCosts, VoyageEvent, Port, ShipSpec } from '../types/game';
+import { GameState, Encounter, EncounterResult, CargoContract, CargoType, ShipInstance, Voyage, VoyageCosts, VoyageEvent, Port, ShipSpec } from '../types/game';
 import { 
   INITIAL_CASH, 
   SAMPLE_PORTS, 
@@ -62,6 +62,9 @@ interface GameStore extends GameState {
   checkGameEnd: () => void;
   setGameSpeed: (speed: GameState['gameSpeed']) => void;
   advanceSimulation: () => void;
+  queueEncounter: (encounter: Omit<Encounter, 'id' | 'day'>) => void;
+  resolveEncounter: (result: EncounterResult) => void;
+  setBridgeMissions: (enabled: boolean) => void;
   updateContractExpiration: () => void;
   maintainContractPool: () => void;
   
@@ -208,6 +211,17 @@ const generateRandomContract = (ports: Port[], market: FreightMarket): CargoCont
   };
 };
 
+// Chance pirates try to board when a ship first enters a high-risk zone.
+const PIRATE_ATTACK_CHANCE = 0.35;
+// Share of the voyage's freight paid as ransom when pirates get aboard.
+const PIRATE_RANSOM_SHARE = 0.2;
+
+// What happens when the captain is left to deal with it.
+export const autoResolveEncounter = (encounter: Encounter): EncounterResult =>
+  encounter.kind === 'storm'
+    ? { success: true, hullLost: 0, auto: true }
+    : { success: Math.random() < 0.5, hullLost: Math.round(Math.random() * 5), auto: true };
+
 export const useGameStore = create<GameStore>((set, get) => ({
   // Initial state
   simulationDay: 0,
@@ -229,6 +243,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   
   newGlobalEvents: [],
   storms: [],
+  encounters: [],
+  bridgeMissions: true,
   marketConditions: {
     season: 'spring',
     weatherPatterns: {},
@@ -359,6 +375,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       valueHistory: [],
       cashNegativeSince: undefined,
       gameOver: undefined,
+      encounters: [],
       npcCompanies: [],
       rankings: [],
       marketNews: [],
@@ -377,6 +394,100 @@ export const useGameStore = create<GameStore>((set, get) => ({
     get().initializeNPCCompanies();
   },
 
+  queueEncounter: (encounter) => {
+    const state = get();
+    const full: Encounter = { ...encounter, id: uuidv4(), day: state.simulationDay };
+    if (state.encounters.some(e => e.voyageId === full.voyageId && e.kind === full.kind)) return;
+    if (!state.bridgeMissions) {
+      // Missions are off: the captain handles it as best they can.
+      set({ encounters: [full] });
+      get().resolveEncounter(autoResolveEncounter(full));
+      return;
+    }
+    set({ encounters: [...state.encounters, full] });
+  },
+
+  resolveEncounter: (result) => {
+    const state = get();
+    const encounter = state.encounters[0];
+    if (!encounter) return;
+    const voyage = state.activeVoyages.find(v => v.id === encounter.voyageId);
+    const ship = state.fleet.find(s => s.id === encounter.shipId);
+    const rest = state.encounters.slice(1);
+    if (!voyage || !ship) {
+      set({ encounters: rest });
+      return;
+    }
+
+    let cashLost = 0;
+    let delayDays = 0;
+    let reputation = state.reputation;
+    let message: string;
+    let severity: VoyageEvent['severity'] = 'minor';
+    let stormRunId = voyage.stormRunId;
+    const how = result.auto ? '船長の判断で' : '';
+
+    if (encounter.kind === 'storm' && result.auto) {
+      // The captain slows down and rides it out, as ships always have.
+      message = `${ship.name}は船長の判断で減速し、${encounter.placeName}をやり過ごしています`;
+    } else if (encounter.kind === 'storm') {
+      if (result.success) {
+        stormRunId = encounter.stormId;
+        reputation = Math.min(100, reputation + (result.auto ? 0 : 1));
+        message = `${ship.name}が${encounter.placeName}を全速で突破しました`;
+        severity = result.hullLost > 15 ? 'moderate' : 'minor';
+      } else {
+        delayDays = 3;
+        message = `${ship.name}が${encounter.placeName}で漂流し、${delayDays}日遅れています`;
+        severity = 'severe';
+      }
+    } else if (result.success) {
+      reputation = Math.min(100, reputation + 3);
+      message = `${ship.name}が${how}${encounter.placeName}で海賊を撃退しました`;
+    } else {
+      cashLost = Math.round(voyage.revenue * PIRATE_RANSOM_SHARE);
+      delayDays = 4;
+      reputation = Math.max(0, reputation - 5);
+      message = `${ship.name}が${encounter.placeName}で海賊に乗り込まれ、身代金${get().formatCurrency(cashLost)}を支払いました`;
+      severity = 'severe';
+    }
+
+    const event: VoyageEvent = {
+      id: uuidv4(),
+      type: encounter.kind === 'pirates' ? 'piracy' : 'typhoon',
+      message,
+      day: state.simulationDay,
+      impact: delayDays ? { delayDays } : {},
+      duration: 1,
+      severity,
+    };
+
+    set(prev => ({
+      encounters: rest,
+      cash: prev.cash - cashLost,
+      totalCosts: prev.totalCosts + cashLost,
+      reputation,
+      activeVoyages: prev.activeVoyages.map(v =>
+        v.id === voyage.id
+          ? {
+              ...v,
+              stormRunId,
+              events: [...v.events, event],
+              estimatedDays: v.estimatedDays + delayDays,
+              // Keep the share already sailed when the voyage gets longer.
+              currentProgress: delayDays ? v.currentProgress * (v.estimatedDays / (v.estimatedDays + delayDays)) : v.currentProgress,
+            }
+          : v,
+      ),
+      fleet: prev.fleet.map(s =>
+        s.id === ship.id ? { ...s, condition: Math.max(0, (s.condition ?? 100) - result.hullLost) } : s,
+      ),
+    }));
+    get().generateMarketNews(encounter.kind === 'pirates' ? 'piracy' : 'weather', 'player', message);
+  },
+
+  setBridgeMissions: (enabled) => set({ bridgeMissions: enabled }),
+
   setGameSpeed: (speed) => {
     if (get().gameOver) return;
     set({ gameSpeed: speed });
@@ -384,7 +495,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   advanceSimulation: () => {
     const state = get();
-    if (state.gameSpeed === 0 || state.gameOver) return;
+    // The clock stops while the player is at the helm.
+    if (state.gameSpeed === 0 || state.gameOver || state.encounters.length > 0) return;
 
     set(prevState => ({
       simulationDay: prevState.simulationDay + 1,
@@ -771,7 +883,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const progressed = state.activeVoyages.map(voyage => {
       // Storms slow a ship down for the day it spends inside them.
       const storm = voyage.route && stormAt(state.storms, pointAlongRoute(voyage.route, voyage.currentProgress));
-      const speedFactor = storm ? STORM_KINDS[storm.kind].speedFactor : 1;
+      const foughtThrough = storm && voyage.stormRunId === storm.id;
+      const speedFactor = storm && !foughtThrough ? STORM_KINDS[storm.kind].speedFactor : 1;
       return {
         ...voyage,
         currentProgress: Math.min(1, voyage.currentProgress + speedFactor / voyage.estimatedDays),
@@ -984,8 +1097,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (!storm) return voyage.stormId ? { ...voyage, stormId: undefined } : voyage;
 
       const info = STORM_KINDS[storm.kind];
-      damage[ship.id] = info.damagePerDay;
+      if (voyage.stormRunId !== storm.id) damage[ship.id] = info.damagePerDay;
       if (voyage.stormId === storm.id) return voyage;
+
+      // Real storms (not fog) call the player to the bridge.
+      if (storm.kind !== 'fog') {
+        get().queueEncounter({
+          kind: 'storm',
+          shipId: ship.id,
+          voyageId: voyage.id,
+          shipName: ship.name,
+          placeName: `${storm.areaName}の${info.label}`,
+          stormId: storm.id,
+          stormKind: storm.kind,
+        });
+      }
 
       const message = `${ship.name}が${storm.areaName}の${info.label}に入り、減速しています`;
       get().generateMarketNews('weather', 'player', message);
@@ -1531,42 +1657,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     });
 
-    // E3: 海賊被害 (0.2% per ship in risk zones)
-    state.fleet.filter(s => s.status === 'sailing').forEach(ship => {
+    // E3: 海賊. The first time a voyage enters a high-risk zone, pirates
+    // may try to board; the player can take the helm to fight them off.
+    get().activeVoyages.forEach(voyage => {
+      const ship = get().fleet.find(s => s.id === voyage.shipId);
+      if (!ship) return;
       const riskZone = get().isShipInRiskZone(ship.id);
-      if (riskZone && Math.random() < RANDOM_EVENTS.E3.probability * multiplier.probability) {
-        const isDelay = Math.random() < 0.7; // 70% chance for delay, 30% for insurance cost
-        
-        const event: VoyageEvent = {
-          id: uuidv4(),
-          type: 'piracy',
-          message: isDelay 
-            ? `${ship.name}が${riskZone}で海賊の脅威により迂回航行を余儀なくされています`
-            : `${ship.name}が${riskZone}で海賊被害を受け、保険料が上昇しました`,
-          day: state.simulationDay,
-          impact: isDelay 
-            ? { delayDays: 2, costMultiplier: RANDOM_EVENTS.E3.effects.voyageDelayMultiplier }
-            : { insuranceMultiplier: RANDOM_EVENTS.E3.effects.insuranceMultiplier },
-          duration: RANDOM_EVENTS.E3.duration,
-          severity: RANDOM_EVENTS.E3.severity,
-          riskZone,
-        };
-
-        set(prevState => ({
-          activeVoyages: prevState.activeVoyages.map(v =>
-            v.shipId === ship.id
-              ? { 
-                  ...v, 
-                  events: [...v.events, event],
-                  estimatedDays: isDelay ? v.estimatedDays * RANDOM_EVENTS.E3.effects.voyageDelayMultiplier : v.estimatedDays,
-                  costs: isDelay ? v.costs : {
-                    ...v.costs,
-                    total: v.costs.total * RANDOM_EVENTS.E3.effects.insuranceMultiplier,
-                  }
-                }
-              : v
-          ),
-        }));
+      if (!riskZone || voyage.pirateZone === riskZone) return;
+      set(prev => ({
+        activeVoyages: prev.activeVoyages.map(v => (v.id === voyage.id ? { ...v, pirateZone: riskZone } : v)),
+      }));
+      if (Math.random() < PIRATE_ATTACK_CHANCE * multiplier.probability) {
+        get().queueEncounter({
+          kind: 'pirates',
+          shipId: ship.id,
+          voyageId: voyage.id,
+          shipName: ship.name,
+          placeName: riskZone,
+        });
       }
     });
 
