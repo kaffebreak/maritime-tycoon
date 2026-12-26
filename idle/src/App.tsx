@@ -5,11 +5,12 @@ import {
 import * as G from './game';
 import { duration, yen } from './format';
 import { ShipArt } from './ShipArt';
+import { Berth } from './Berth';
 
 type Tab = 'ships' | 'upgrades' | 'market' | 'company';
 type BuyAmount = 1 | 10 | 'max';
 
-interface Floater { id: number; x: number; y: number; text: string }
+interface Floater { id: number; x: number; y: number; text: string; big?: boolean }
 interface Bubble { id: number; x: number; y: number; kind: 'rush' | 'canal'; until: number }
 interface AdRequest { label: string; onDone: () => void }
 
@@ -97,16 +98,21 @@ export default function App() {
 
   const onTap = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const { state, gained } = G.tap(stateRef.current);
+    const { state, gained, freight } = G.tap(stateRef.current);
     stateRef.current = state;
-    const f: Floater = {
+    const add: Floater[] = [{
       id: ++idRef.current,
       x: e.clientX - rect.left + (Math.random() - 0.5) * 40,
       y: e.clientY - rect.top,
-      text: '+' + yen(gained),
-    };
-    setFloaters((fs) => [...fs.slice(-12), f]);
-    window.setTimeout(() => setFloaters((fs) => fs.filter((x) => x.id !== f.id)), 900);
+      text: '荷役料 +' + yen(gained),
+    }];
+    if (freight > 0) {
+      add.push({ id: ++idRef.current, x: rect.width * 0.5, y: rect.height * 0.45, text: `出港！運賃 +${yen(freight)}`, big: true });
+    }
+    setFloaters((fs) => [...fs.slice(-12), ...add]);
+    for (const f of add) {
+      window.setTimeout(() => setFloaters((fs) => fs.filter((x) => x.id !== f.id)), f.big ? 1600 : 900);
+    }
     setFrame((n) => n + 1);
   };
 
@@ -166,10 +172,6 @@ export default function App() {
 
       <div className="sea" onPointerDown={onTap}>
         <div className="sky" />
-        <div className="port">
-          <div className="crane" />
-          <div className="quay" />
-        </div>
         {fleet.map((f) => (
           <div key={f.key} className={`sailing lane-${f.lane}`}
             style={{ animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s` }}>
@@ -177,9 +179,10 @@ export default function App() {
           </div>
         ))}
         <div className="waves" />
-        {s.ships.every((n) => n === 0) && <div className="hint">海をタップして荷役しよう</div>}
+        <Berth loaded={s.loadCount} taps={s.taps} departures={s.departures} />
+        {s.taps < 30 && <div className="hint">タップでクレーンが荷物を積む。満載で出港！</div>}
         {floaters.map((f) => (
-          <div key={f.id} className="floater" style={{ left: f.x, top: f.y }}>{f.text}</div>
+          <div key={f.id} className={`floater${f.big ? ' big' : ''}`} style={{ left: f.x, top: f.y }}>{f.text}</div>
         ))}
         {bubble && (
           <button className={`bubble ${bubble.kind}`} style={{ left: `${bubble.x}%`, top: `${bubble.y}%` }}
@@ -446,7 +449,7 @@ function CompanyTab({ s, update, watchAd, showToast }: {
         <li>船の数：{shipsTotal}隻</li>
         <li>この会社で稼いだ額：{yen(s.totalEarned)}円</li>
         <li>これまでの合計：{yen(s.allTimeEarned)}円</li>
-        <li>荷役した回数：{s.taps.toLocaleString('ja-JP')}回</li>
+        <li>手で積んだコンテナ：{s.taps.toLocaleString('ja-JP')}個（出港 {s.departures.toLocaleString('ja-JP')}回）</li>
         <li>海運ノウハウ：{s.knowhow}（収入 +{Math.round(s.knowhow * G.KNOWHOW_BONUS * 100)}%）</li>
       </ul>
 

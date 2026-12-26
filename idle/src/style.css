@@ -34,15 +34,11 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   background: linear-gradient(#7cc6e6 0 38%, #1f7fb0 38% 100%);
 }
 .sky { position: absolute; inset: 0 0 62% 0; background: linear-gradient(#5fb0d9, #a8dcf0); }
-.port { position: absolute; left: 0; bottom: 0; top: 0; width: 46px; z-index: 2; }
-.quay { position: absolute; left: 0; bottom: 0; width: 46px; height: 64%; background: #5a5a5a; border-right: 3px solid #333; }
-.crane { position: absolute; left: 10px; top: 12%; width: 6px; height: 30%; background: #e8533f; }
-.crane::after { content: ''; position: absolute; left: -4px; top: 0; width: 46px; height: 5px; background: #e8533f; }
 .sailing { position: absolute; left: 0; z-index: 1; animation-name: sail; animation-timing-function: linear; animation-iteration-count: infinite; }
-.lane-0 { top: 33%; }
-.lane-1 { top: 46%; }
-.lane-2 { top: 60%; }
-.lane-3 { top: 74%; }
+.lane-0 { top: 34%; }
+.lane-1 { top: 42%; }
+.lane-2 { top: 50%; }
+.lane-3 { top: 58%; }
 @keyframes sail {
   0% { transform: translateX(-110px) translateY(0); }
   25% { transform: translateX(calc(0.25 * (min(100vw, 480px) + 110px) - 110px)) translateY(2px); }
@@ -59,7 +55,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 @keyframes waves { to { background-position: 60px 0; } }
 .hint {
-  position: absolute; left: 0; right: 0; bottom: 14%; text-align: center; font-weight: 700; z-index: 3;
+  position: absolute; left: 0; right: 0; top: 6%; text-align: center; font-weight: 700; font-size: 13px; z-index: 3;
   animation: pulse 1.4s ease-in-out infinite; text-shadow: 0 1px 3px #0008;
 }
 @keyframes pulse { 50% { opacity: .4; } }
@@ -68,6 +64,25 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   text-shadow: 0 1px 2px #000a; transform: translate(-50%, -50%); animation: float .9s ease-out forwards;
 }
 @keyframes float { to { transform: translate(-50%, -70px); opacity: 0; } }
+.floater.big { font-size: 20px; color: #f5c542; white-space: nowrap; animation-duration: 1.6s; }
+
+/* berth: quay, gantry crane and the ship being loaded */
+.berth { --deck: 29px; position: absolute; left: 0; bottom: 0; width: 210px; height: 100%; z-index: 2; pointer-events: none; }
+.quay { position: absolute; left: 0; bottom: 0; width: 62px; height: 38px; background: #6b6b6b; border-top: 4px solid #8a8a8a; }
+.crane-leg { position: absolute; bottom: 38px; width: 5px; height: 92px; background: #e8533f; }
+.crane-leg.l { left: 10px; }
+.crane-leg.r { left: 46px; }
+.crane-boom { position: absolute; left: 0; bottom: 130px; width: 205px; height: 7px; background: #e8533f; border-radius: 0 3px 3px 0; }
+.crane-trolley { position: absolute; bottom: 122px; width: 12px; height: 8px; background: #333; transition: left .15s ease-out; }
+.crane-trolley::after { content: ''; position: absolute; left: 5px; top: 8px; width: 1px; height: 18px; background: #222; }
+.berth-ship { position: absolute; bottom: 6px; }
+.berth-ship.leaving { animation: leave 1.4s ease-in forwards; }
+.berth-ship.arriving { animation: arrive .6s ease-out; }
+@keyframes leave { to { transform: translateX(340px); opacity: 0; } }
+@keyframes arrive { from { transform: translateX(-120px); opacity: 0; } }
+.drop { position: absolute; width: 14px; height: 8px; animation: drop .22s ease-in; }
+@keyframes drop { from { transform: translateY(-75px); } }
+.load-meter { position: absolute; left: 4px; bottom: 44px; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000a; }
 .bubble {
   position: absolute; z-index: 5; border: 0; border-radius: 14px; padding: 8px 12px; font-weight: 800;
   background: #fff; color: #0b3d5c; box-shadow: 0 4px 14px #0006; animation: bob 1s ease-in-out infinite;
