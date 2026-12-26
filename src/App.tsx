@@ -11,6 +11,7 @@ import { MarketNewsPanel } from './components/MarketNewsPanel';
 import { WorldMap } from './components/WorldMap';
 import { MarketPanel } from './components/MarketPanel';
 import { GameOverModal } from './components/GameOverModal';
+import { BridgeMission } from './components/BridgeMission';
 import { useGameStore } from './store/gameStore';
 import { useGameTick } from './hooks/useGameTick';
 import { BarChart3, Kanban, LineChart } from 'lucide-react';
@@ -38,7 +39,8 @@ function App() {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {
-      const { setGameSpeed } = useGameStore.getState();
+      const { setGameSpeed, encounters } = useGameStore.getState();
+      if (encounters.length > 0) return;
       
       switch (e.key) {
         case '1':
@@ -95,6 +97,7 @@ function App() {
     <div className="min-h-screen bg-gradient-to-br from-slate-100 to-blue-50">
       <GameHeader />
       <GameOverModal onNewGame={() => setShowSetup(true)} />
+      <BridgeMission />
       
       {/* Navigation Tabs */}
       <div className="bg-white border-b border-slate-200 shadow-sm">
@@ -240,7 +243,7 @@ function App() {
       <footer className="bg-slate-800 text-white py-6 mt-16">
         <div className="max-w-7xl mx-auto px-6 text-center">
           <p className="text-slate-400">
-            Maritime Tycoon v4.0 | キーボードショートカット: 1-3(速度), 0(停止), K(運航管理), M(世界地図), S(市況), D(ダッシュボード), E(世界情勢), A(実績), F(財務), R(ランキング), N(ニュース)
+            Maritime Tycoon v5.0 | キーボードショートカット: 1-3(速度), 0(停止), K(運航管理), M(世界地図), S(市況), D(ダッシュボード), E(世界情勢), A(実績), F(財務), R(ランキング), N(ニュース)
           </p>
         </div>
       </footer>

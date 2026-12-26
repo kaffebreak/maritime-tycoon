@@ -1,5 +1,5 @@
 import React from 'react';
-import { Anchor, Play, Pause, FastForward, Calendar, DollarSign, TrendingUp, AlertTriangle } from 'lucide-react';
+import { Anchor, Play, Pause, FastForward, Calendar, DollarSign, TrendingUp, AlertTriangle, Ship } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { BANKRUPTCY_GRACE_DAYS, SCENARIOS, scenarioTarget } from '../constants/scenarios';
 
@@ -17,6 +17,8 @@ export const GameHeader: React.FC = () => {
     scenarioId,
     startValue,
     cashNegativeSince,
+    bridgeMissions,
+    setBridgeMissions,
   } = useGameStore();
   const companyValue = getCompanyValue();
   const scenario = SCENARIOS.find(s => s.id === scenarioId);
@@ -122,6 +124,16 @@ export const GameHeader: React.FC = () => {
             <div className="text-xs text-slate-400 ml-2">
               1日 = {gameSpeed === 0 ? '停止' : `${3/gameSpeed}秒`}
             </div>
+            <button
+              onClick={() => setBridgeMissions(!bridgeMissions)}
+              title="嵐や海賊に遭ったとき、自分で舵を取るかどうか"
+              className={`flex items-center gap-1 px-3 py-1 rounded-md text-sm font-medium transition-colors ${
+                bridgeMissions ? 'bg-red-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+              }`}
+            >
+              <Ship size={14} />
+              {bridgeMissions ? '操船: 自分で' : '操船: 船長任せ'}
+            </button>
           </div>
         </div>
 

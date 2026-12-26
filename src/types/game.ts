@@ -162,6 +162,11 @@ export interface Voyage {
   routeNm?: number;
   // Storm the ship is currently caught in, so it is reported once.
   stormId?: string;
+  // Storm the captain fought through by hand: it no longer slows or
+  // damages the ship.
+  stormRunId?: string;
+  // Pirate zone the ship has already been checked against this voyage.
+  pirateZone?: string;
   startDay: number;
   estimatedDays: number;
   currentProgress: number;
@@ -171,6 +176,29 @@ export interface Voyage {
   costs: VoyageCosts;
   revenue: number;
   events: VoyageEvent[];
+}
+
+// A moment at sea the player can take the helm for (the bridge mission).
+export interface Encounter {
+  id: string;
+  kind: 'storm' | 'pirates';
+  shipId: string;
+  voyageId: string;
+  shipName: string;
+  // Storm or pirate zone name, for the briefing.
+  placeName: string;
+  stormId?: string;
+  stormKind?: StormKind;
+  day: number;
+}
+
+export interface EncounterResult {
+  // Storm: made it through the storm. Pirates: kept them off the ship.
+  success: boolean;
+  // Hull condition lost at the helm (0-100 scale).
+  hullLost: number;
+  // The player handed the job to the captain.
+  auto?: boolean;
 }
 
 export type StormKind = 'typhoon' | 'hurricane' | 'cyclone' | 'winter_storm' | 'fog';
@@ -369,6 +397,9 @@ export interface GameState {
   valueHistory: { day: number; value: number }[];
   // First day of the current run of negative cash.
   cashNegativeSince?: number;
+  // Bridge missions waiting for the player; the clock stops while any are open.
+  encounters: Encounter[];
+  bridgeMissions: boolean;
   gameOver?: { result: 'won' | 'lost' | 'bankrupt' | 'finished'; day: number; value: number };
   
   // NPC and Competition
